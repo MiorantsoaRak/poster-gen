@@ -47,6 +47,7 @@ def walk(browser, width, data):
         page.get_by_label('Votre message').fill('Mon brouillon reste ici')
         page.get_by_role('button', name='Pas à pas', exact=True).click()
         expect(page.get_by_role('heading', name='Préparons votre affiche')).to_be_visible()
+        expect(page.locator('.tool-cost')).to_have_count(0)  # nothing can be sent while the three fields are open
         page.get_by_label('Que voulez-vous annoncer ?').fill('Une ouverture de boutique')
         page.get_by_label('Textes et prix à écrire').fill('Bienvenue à Tana')
         page.get_by_label('Quel style souhaitez-vous ?').fill('Papier crème, typographie noire')
@@ -63,6 +64,7 @@ def walk(browser, width, data):
         expect(page.get_by_label('Votre message')).to_have_value(re.compile('Bienvenue à Tana'))
         # The prepared request leads back to its three fields; the Libre examples would replace it.
         expect(page.locator('.chat .hello-q')).to_have_text('Relisez votre demande')
+        assert page.get_by_label('Votre message').evaluate('e => e.scrollHeight <= e.clientHeight + 2')  # read whole
         expect(page.get_by_role('button', name='Annoncer une ouverture')).to_have_count(0)
         page.get_by_role('button', name='Modifier les étapes').click()
         expect(page.get_by_label('Textes et prix à écrire')).to_have_value('Bienvenue à Tana')
@@ -202,7 +204,7 @@ def walk(browser, width, data):
         page.wait_for_url('**/#libre')
         field = page.get_by_label('Votre message')
         expect(field).to_have_value(re.compile('Direction visuelle'))
-        assert field.evaluate('e => e.clientHeight >= 60')  # the seeded request is shown on more than one line
+        assert field.evaluate('e => e.scrollHeight <= e.clientHeight + 2')  # the seeded request is shown whole, on a phone too
         # The poster's title is what is announced, not the form's label.
         free.say(page, field.input_value() + 'Ouverture samedi').get_by_role('button', name='Lancer la génération').click()
         expect(page.get_by_role('log')).to_contain_text('Version 1 prête.', timeout=30000)

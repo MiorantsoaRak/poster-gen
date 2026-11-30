@@ -2974,7 +2974,7 @@ onBeforeUnmount(() => { lightDevice.removeEventListener?.('change', followDevice
       <div class="titlerow"><div class="what"><h1 id="titre-styles" class="page-title" tabindex="-1">Mon kit</h1><p class="meta">Vos modèles et les informations à inclure dans vos affiches.</p></div></div>
       <h2 id="titre-modeles">Modèles de scène</h2><p class="meta">{{ LOOKS.length - 1 }} fournis · {{ savedLooks.length }} {{ savedLooks.length > 1 ? 'créés' : 'créé' }} depuis vos affiches</p>
       <div class="look-wall"><button v-for="item in LOOKS.filter(item => item.image)" :key="item.id" type="button" class="look-card" @click="openLook(item.id)"><img :src="item.image!" width="180" height="180" alt="" loading="lazy" /><span>{{ item.label }}<small>Fourni</small></span></button><button v-for="item in savedLooks" :key="item.id" type="button" class="look-card" @click="openLook(item.id)"><img :src="preparedUrl(`/api/assets/${item.reference_asset}`)" width="180" height="180" alt="" loading="lazy" /><span translate="no">{{ item.name }}<small translate="yes">Créé depuis une affiche</small></span></button></div>
-      <p class="help">Dans Libre ou Pas à pas, « Ajouter un modèle » permet de joindre votre propre affiche de référence et de choisir sa disposition ou son style.</p>
+      <p class="help">Dans Libre ou Pas à pas, « Modèle » puis « Joindre une affiche modèle » permet de joindre votre propre affiche de référence et de choisir sa disposition ou son style.</p>
       <button class="secondary" @click="leave('creer')"><Icon n="plus" />Nouvelle affiche</button>
       <div class="kit-parts">
         <section class="card" aria-labelledby="titre-lignes"><h2 id="titre-lignes">Lignes de la boutique</h2>

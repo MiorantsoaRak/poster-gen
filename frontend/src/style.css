@@ -995,6 +995,8 @@ main.chatting:has(.chat:not([inert])) > .message { position: static; transform: 
 .chat .style-pill.plain { padding: 7px 12px }
 .composer textarea { min-height: 44px; max-height: 120px; padding: 10px 10px 4px; border: 0; background: none; resize: none; font-size: 16px; line-height: 22px; outline: none }
 .composer textarea:focus-visible { outline: none }  /* the composer's own edge shows the focus */
+/* Before the first image the request is read whole (a prepared or a seeded one): the field grows further. */
+.chat.welcome .free-composer textarea { max-height: min(42vh, 330px) }
 .chat .send { --spin-x: 50%; flex: none; margin-left: auto; width: 44px; min-height: 44px; padding: 0; border-color: var(--signal-edge); background: var(--signal); color: var(--on-signal) }
 .chat .send:disabled { background: var(--control); border-color: var(--control); opacity: .6 }
 @media (width > 1180px) {

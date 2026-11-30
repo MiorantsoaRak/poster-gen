@@ -387,7 +387,7 @@ onBeforeUnmount(() => { alive = false; clearTimeout(timer); window.removeEventLi
           </div>
         </div>
         <label v-if="!id && formats.length > 1" class="tool-format"><span class="visually-hidden">Format de l’affiche</span><select v-model="chosenFormat" :disabled="locked"><option v-for="item in formats" :key="item" :value="item">{{ FORMAT_NAMES[item][0] }} {{ FORMAT_NAMES[item][1] }}</option></select></label>
-        <small v-if="!locked && text.trim()" class="tool-cost">1 crédit</small>
+        <small v-if="!locked && text.trim() && (!guideOpen || !!id)" class="tool-cost">1 crédit</small>
       </div>
       <!-- Beside the tools on a wide screen, beside the text on a phone, where the tools take the row under it. -->
       <button v-show="!guideOpen || !!id" type="submit" class="send" aria-label="Envoyer" :aria-busy="working || sending || undefined" :disabled="locked || sending || !text.trim()" @mousedown.prevent><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg></button>
