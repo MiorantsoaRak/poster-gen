@@ -1,7 +1,7 @@
 # HANDOFF
 
 **Session date:** 2026-11-30
-**Working on:** T-HANDOFF-20261130 — documentation refresh; implementation complete
+**Working on:** walk fixes, twelve photos, the format of a free poster, Carré on the Page, the new composer — verified locally, committed and pushed on the owner's word; not released
 
 ## State of the world
 
@@ -20,6 +20,20 @@ No deployment was performed in these sessions; current production revision was n
 - Reconciled task statuses and rewrote this handoff. T-UNIFIED-01–04 and their push tasks remain complete. Existing T-FB-006 and T-HOST-009 retain their pending-proof notes; their external state was not revalidated.
 - No new technical decision: DECISIONS.md already records the agreed behavior and compatibility choices, so it is unchanged.
 - Documentation-only refresh: no application edit, test run, paid generation, commit, push or deployment in this handoff session.
+
+## End-user walk of production · 2026-11-30 (later session)
+
+- The owner released `main` himself and granted 40 credits to shop « Ozed » during the walk. Production serves the bundle names of the local build (`app-CeMFMsth.js`).
+- T-WALK-20261130 in TODO holds the whole record: 10 real Flare images, all correct at the first try, 10 credits; Libre and Pas à pas with and without photo and model, corrections, photo replacement, confirmation, download, library, credits, legacy editor.
+- Not proven: a real Facebook publication (no Page connected to that shop), a refused image, a real phone.
+- Four requests of the owner followed the walk, all done locally (TODO, « End-user walk of the released build »): (1) « fix » and the photo limit: T-WALK-F1 to F7, twelve photos (R-UNIFIED-09, 10; D-UNIFIED-05); (2) the format of a free poster: Publication, Carré, Story, chosen before the first image (R-UNIFIED-11, D-UNIFIED-06, T-FORMAT-01, 02); (3) « Allow Carré on the Page too »: the amendments of 2026-11-30 in requirements/ and designs/facebook-post-page.md (T-FORMAT-03), which overturn « publication format only » for Carré; (4) the free composer redone with the design-taste-frontend skill (R-UNIFIED-12, D-UNIFIED-07, T-COMPOSER).
+- Source touched: `backend/src/affiche/posters/{free_creation,facebook_posts}.py`; `frontend/src/{FreeCreation.vue,App.vue,ShopPublish.vue,publish.ts,style.css}`. Tests: `backend/tests/{test_free_creation,test_facebook_posts}.py`; `frontend/tests/{unified_creation,free_creation,publish,share}_browser.py`.
+- Verified locally on the final code: the whole backend suite `2146 passed, 3 deselected` in one run; build; Vitest 420; the unified, free-creation and publish smokes on the stub and the Facebook stand-in.
+- Open: `share_browser.py` stops on a control of the retired Message view (T-SHARE-SMOKE-RETIRED); T-WALK-F8's three minor points; no real image was made from more than three photos, nor in Carré or Story, through the new code; how Facebook shows a post mixing Publication and Carré is unknown until a real one.
+- Landmines: the composer's selectors changed (no `.free-options`; « Modèle » and « Boutique » are buttons with panels; `outputs/unified-creation/paid_browser.py`, git-ignored, still names the old ones). The free composer's rules are under `.free-composer`; `ChatView.vue` keeps the shared `.composer` and `.tools`. An image attached without a role is always a photo. Do not set TMPDIR into the workspace for a browser smoke (the download step is cancelled); the backend suite needs it there (`/tmp` is in memory). The smokes that use formats pass `formats_enabled="feed,square,story"`.
+- At release (the owner's): `FORMATS_ENABLED=feed,square,story` on production, or the format choice does not show. Six test posters are left in shop « Ozed »; their titles keep the old rule.
+- **Committed and pushed** on 2026-11-30, on the owner's « commit and push »: the source, the tests and `docs/project/`. `.impeccable/` stays untracked, untouched. `frontend/dist` is this work's build, not production's.
+- **Next action:** the owner releases, with `FORMATS_ENABLED=feed,square,story`; then on production one look at the composer on his phone, twelve photos, a Carré and a Story poster (three or four credits). The handoff text below is the earlier session's; `git log` is the truth for the head.
 
 ## In progress — exact resume point
 
