@@ -5,6 +5,8 @@
 
 ## Now (current focus — max 3 items)
 
+- [x] T-HANDOFF-20261130 (chore). Refreshed handoff after commit/push; live origin/main matches local `97cc69b`. Reconciled completed tasks and preserved other tracks’ pending-proof notes; documented exact next action, dirty files and historical test limits. Documentation diff checked. No new decision, application edit, test run or deployment; HANDOFF/TODO changes remain local.
+
 ### Unified creation — authorized design and implementation, 2026-11-26
 
 - [x] T-UNIFIED-04-PUSH (chore). Verified staged scope and whitespace, committed screenshot follow-up as `b2fa482`, and pushed main. Handoff reconciled; unrelated local files excluded. No application changes or test rerun during this commit/push task.
