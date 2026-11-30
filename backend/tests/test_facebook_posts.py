@@ -316,7 +316,7 @@ def test_each_refusal_of_the_admission_writes_and_sends_nothing(client, graph, t
     made, other_format, never = posters(client, 2), posters(client, 1), create_draft(client)["id"]
     connected(client)
     first = posted(client, made[:1])
-    run(client, "UPDATE confirmations SET format='square' WHERE id=:id", id=other_format[0][1])
+    run(client, "UPDATE confirmations SET format='story' WHERE id=:id", id=other_format[0][1])
     graph.requests.clear()
     before = written(client)
 
@@ -921,9 +921,9 @@ def test_excluded_lists_only_this_shops_active_missing_files(client):
 
     never, archived = (create_draft(client)["id"] for _ in range(2))
     wrong, stale, eligible = posters(client, 3)
-    also_square, _ = confirm(client, eligible[0])
-    run(client, "UPDATE confirmations SET format='square' WHERE id=:id", id=also_square)
-    run(client, "UPDATE confirmations SET format='square' WHERE id=:id", id=wrong[1])
+    also_story, _ = confirm(client, eligible[0])
+    run(client, "UPDATE confirmations SET format='story' WHERE id=:id", id=also_story)
+    run(client, "UPDATE confirmations SET format='story' WHERE id=:id", id=wrong[1])
     changed(client, stale[0])
     run(client, "UPDATE creations SET status='abandoned' WHERE id=:id", id=archived)
     run(client, "UPDATE creations SET created_at='2026-01-01T00:00:00+00:00'")
@@ -940,7 +940,7 @@ def test_excluded_lists_only_this_shops_active_missing_files(client):
     assert [item["id"] for item in items] == sorted(reasons, reverse=True)
     for item in items:
         assert item == {"id": item["id"], "reason": reasons[item["id"]], "primary_format": "feed",
-                        "name": "JBL", "title": "JBL Flip"}
+                        "kind": None, "name": "JBL", "title": "JBL Flip"}  # `kind` is « free » for a free poster
     assert [item["id"] for item in other.get(path).json()["items"]] == [theirs]
     refused(client.get(path, params={"before": "broken"}), "invalid_cursor", 422)
     for limit in (0, 51):
@@ -990,7 +990,7 @@ def test_the_candidates_their_pages_their_marks_and_the_posters_left_out(client,
     made = posters(client, 3)
     never, other, abandoned = (create_draft(client)["id"] for _ in range(3))
     shifted, _ = confirm(client, other)
-    run(client, "UPDATE confirmations SET format='square' WHERE id=:id", id=shifted)
+    run(client, "UPDATE confirmations SET format='story' WHERE id=:id", id=shifted)
     later = posters(client, 1)[0]
     changed(client, later[0])
     run(client, "UPDATE creations SET status='abandoned' WHERE id=:id", id=abandoned)
@@ -1108,3 +1108,15 @@ def test_the_stand_in_walks_a_refused_image_an_unknown_post_and_a_stop_through_t
         listed = client.get("/api/facebook/posts").text
         assert page.token not in listed and all(item["photo_id"] not in listed for item in rows(client, "facebook_post_items")
                                                 if item["photo_id"])
+
+
+def test_a_square_confirmation_goes_on_the_page_and_a_story_one_does_not(client):
+    """The owner's word of 2026-11-30: « Carré » too. « Story » stays the other format."""
+    square, story, plain = posters(client, 3)
+    run(client, "UPDATE confirmations SET format='square' WHERE id=:id", id=square[1])
+    run(client, "UPDATE confirmations SET format='story' WHERE id=:id", id=story[1])
+    picker = client.get("/api/facebook/posts/candidates").json()
+    assert {item["id"] for item in picker["items"]} == {square[0], plain[0]}
+    assert picker["left_out"] == {"other_format": 1, "changed": 0, "unconfirmed": 0}
+    asked = client.get("/api/facebook/posts/candidates", params={"ids": f"{square[0]},{story[0]}"}).json()["items"]
+    assert "reason" not in asked[0] and asked[1] == {"id": story[0], "reason": "other_format"}

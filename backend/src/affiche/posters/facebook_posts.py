@@ -50,16 +50,19 @@ IN_FLIGHT = "status IN ('uploading','posting')"
 # A post that holds a poster on a Page (`p`, `i`); its order among posts is its rowid: the clock may step back.
 HOLDS = ("FROM facebook_posts p JOIN facebook_post_items i ON i.post_id=p.id WHERE p.shop_id=:shop AND p.page_id=:page"
          " AND i.creation_id=:creation")
-# « A candidate »: an active poster of the shop (c) with a confirmation in `feed` at its current revision, the latest such.
+# The formats a post takes: « Publication », and « Carré » since the owner's word of 2026-11-30. « Story » is downloaded only.
+PAGE_FORMATS = ("feed", "square")
+ON_PAGE = "k.format IN ('" + "','".join(PAGE_FORMATS) + "')"
+# « A candidate »: an active poster of the shop (c) with a confirmation in one of them at its current revision, the latest such.
 CONFIRMED = ("SELECT k.id FROM confirmations k WHERE k.creation_id=c.id AND k.confirmed_revision=c.current_revision"
-             " AND k.format='feed' ORDER BY k.confirmed_at DESC,k.id DESC LIMIT 1")
+             f" AND {ON_PAGE} ORDER BY k.confirmed_at DESC,k.id DESC LIMIT 1")
 POSTERS = ("SELECT c.id,c.created_at,p.name,v.document_json,k.id AS confirmation_id,k.png_sha256 FROM creations c"
            " JOIN creation_versions v ON v.creation_id=c.id AND v.revision=c.current_revision"
            " JOIN product_inputs p ON p.id=json_extract(v.document_json,'$.input_id')"
            f" JOIN confirmations k ON k.id=({CONFIRMED}) WHERE c.shop_id=:shop AND c.status='active'")
 # Why an active poster (c) is not a candidate; NULL when it is one.
 REASON = ("CASE WHEN EXISTS(SELECT 1 FROM confirmations k WHERE k.creation_id=c.id"
-          " AND k.confirmed_revision=c.current_revision AND k.format='feed') THEN NULL"
+          f" AND k.confirmed_revision=c.current_revision AND {ON_PAGE}) THEN NULL"
           " WHEN EXISTS(SELECT 1 FROM confirmations k WHERE k.creation_id=c.id"
           " AND k.confirmed_revision=c.current_revision) THEN 'other_format'"
           " WHEN EXISTS(SELECT 1 FROM confirmations k WHERE k.creation_id=c.id) THEN 'changed' ELSE 'unconfirmed' END")
@@ -232,7 +235,8 @@ def excluded(engine, shop: int, limit: int, cursor: tuple[str, str]) -> dict:
     with engine.connect() as conn:
         rows = conn.execute(text(f"""
             SELECT c.id, c.created_at, p.name, json_extract(v.document_json, '$.offer.title') AS title,
-                   json_extract(v.document_json, '$.primary_format') AS primary_format, {REASON} AS reason
+                   json_extract(v.document_json, '$.primary_format') AS primary_format,
+                   json_extract(v.document_json, '$.kind') AS kind, {REASON} AS reason
             FROM creations c
             JOIN creation_versions v ON v.creation_id=c.id AND v.revision=c.current_revision
             JOIN product_inputs p ON p.shop_id=c.shop_id AND p.id=json_extract(v.document_json, '$.input_id')

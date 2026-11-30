@@ -5,6 +5,10 @@ import { ApiError } from './api'
 import { captionFault } from './share'
 import type { Format } from './document'
 
+/** The formats a post on the Page takes (facebook_posts.PAGE_FORMATS): « Story » is downloaded only. */
+export const PAGE_FORMATS: readonly Format[] = ['feed', 'square']
+export const onPage = (format?: Format | null) => !!format && PAGE_FORMATS.includes(format)
+
 export type PostStatus = 'uploading' | 'posting' | 'published' | 'failed' | 'unknown'
 export type Reason = 'other_format' | 'changed' | 'unconfirmed' | 'gone'
 export interface Seen { id: string; status: PostStatus }
@@ -18,7 +22,7 @@ export interface Candidate {
 /** With `ids`, a poster that cannot go, and why. */
 export interface LeftOut { id: string; reason: Reason }
 export interface ExcludedPoster {
-  id: string; name: string; title: string; primary_format: Format; reason: Exclude<Reason, 'gone'>
+  id: string; name: string; title: string; primary_format: Format; kind?: 'free' | null; reason: Exclude<Reason, 'gone'>
 }
 export type Page = { id: string; name: string; state: 'connected' | 'reconnect' } | null
 export interface Candidates {
@@ -226,7 +230,7 @@ const GONE: Record<Reason, string> = {
 /** A poster of the draft that can no longer go, taken out at the opening: named by its place in the draft. */
 export const takenOut = (position: number, reason: Reason) => `L’affiche ${position + 1} de votre publication a été retirée : ${GONE[reason]}.`
 const ALONE: Record<Reason, string> = {
-  other_format: 'Pour publier sur votre Page, vérifiez cette affiche au format Publication.',
+  other_format: 'Pour publier sur votre Page, vérifiez cette affiche au format Publication ou Carré.',
   changed: 'Cette affiche a été modifiée depuis sa vérification : vérifiez-la à nouveau pour la publier.',
   unconfirmed: 'Cette affiche n’a jamais été vérifiée : vérifiez-la pour la publier.',
   gone: 'Cette affiche n’est plus dans vos affiches.',

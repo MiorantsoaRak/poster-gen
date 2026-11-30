@@ -928,7 +928,9 @@ main.chatting:has(.chat:not([inert])) > .message { position: static; transform: 
 .chat .pic.reuse { width: 96px; min-height: 0; padding: 6px; border: 1px solid var(--edge); border-radius: 14px; background: var(--surface); color: var(--text); text-align: center }
 .pic[aria-busy]::after { content: ''; position: absolute; top: 26px; left: 26px; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--text); border-right-color: transparent; animation: spin .7s linear infinite }
 .chat .pic-role { min-height: 28px; padding: 0 8px; border: 1px solid var(--edge); font-size: 11px; line-height: 14px; font-weight: 600 }
-.chat .pic-role.inspiration { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink) }
+.chat .pic-role.inspiration, .pic-kind.inspiration { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink) }
+/* A kept image's kind, where an image still to send has its role button: same height, so the strip keeps one line. */
+.pic-kind { display: grid; place-items: center; min-height: 28px; padding: 0 8px; border-radius: 999px; text-align: center }
 .chat .pic-drop { position: absolute; top: -6px; right: -6px; width: 24px; min-height: 24px; padding: 0; border: 0; background: var(--invert); color: var(--invert-ink) }
 .chat .pic-drop svg { width: 12px; height: 12px; stroke-width: 3 }
 /* The facts as cells of one surface, split by hairlines (the box's line colour shows through 1 px gaps). */
@@ -945,7 +947,7 @@ main.chatting:has(.chat:not([inert])) > .message { position: static; transform: 
 .chat-state { font-weight: 700 }
 .chat-state.approved { color: var(--ok) }
 /* « Refusée » keeps the text colour: --bad on the dark glass of a bubble is under 4.5:1 (4.29). The word says it. */
-.chat .chat-poster { display: block; width: 100%; min-height: 0; aspect-ratio: 4 / 5; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: #14110e; cursor: zoom-in }
+.chat .chat-poster { display: block; width: 100%; min-height: 0; aspect-ratio: var(--poster-ratio, .8); padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: #14110e; cursor: zoom-in }
 .chat-poster img { display: block; width: 100%; height: 100%; object-fit: cover }
 .chat .chat-poster.small { width: 168px }
 .chat-side { grid-area: side; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px; border-radius: 20px }
@@ -954,9 +956,9 @@ main.chatting:has(.chat:not([inert])) > .message { position: static; transform: 
 .chat-side span { color: var(--muted); font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 /* The list of modifications: folded behind its button beside the small poster, open in the wide column. */
 .chat .mods-toggle { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid var(--edge); background: var(--surface); font-size: 13px; font-weight: 600 }
-.mods { display: none; flex-basis: 100%; gap: 2px; max-height: 34vh; overflow-y: auto; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line) }
+.mods { display: none; grid-template-columns: minmax(0, 1fr); flex-basis: 100%; gap: 2px; max-height: 34vh; overflow-y: auto; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line) }
 /* One column no wider than the list: a long label (the words of a new scene) is cut, it does not widen the rows. */
-.mods.open { display: grid; grid-template-columns: minmax(0, 1fr) }
+.mods.open { display: grid }
 .mods h2 { display: none; margin: 0; padding: 0 8px 4px; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em }
 .chat .mod { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 12px; background: none; text-align: left; font-size: 14px; line-height: 20px; font-weight: 500 }
 .chat .mod[aria-current=true] { background: var(--bubble) }
@@ -1067,23 +1069,43 @@ dialog.credits-container::backdrop { background: var(--scrim) }
 .free-brief label { margin: 0 }
 .free-examples, .free-assets-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px }
 .free-examples button { font-size: 13px; padding: 8px 14px }
-.free-options { max-height: min(36vh, 320px); overflow-y: auto; margin: 0; border: 0; padding: 0 2px }
-.free-options summary { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; min-height: 44px }
-.free-options summary small { font-weight: 400 }
-.free-options .free-assets-actions { justify-content: flex-start; margin: 8px 0 12px }
-.free-assets-actions button { padding: 0 12px; font-size: 13px }
-.free-options label { margin: 12px 0 }
-.free-options .check { min-height: 44px; font-size: 14px }
-.free-reference { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0 }
-.free-reference img { object-fit: contain; background: var(--surface); border-radius: 8px }
-.free-reference label { flex: 1; min-width: 150px; margin: 0 }
-.chat .free-options .tray { padding-top: 10px }
+/* The composer's tools. A tool's panel floats above the composer, over the conversation: opening it moves nothing,
+   and it is the one thing that scrolls when the screen is short. */
+.free-composer { position: relative; grid-template-columns: minmax(0, 1fr) auto; align-items: end }
+.free-composer > * { grid-column: 1 / -1 }
+.free-composer > .tools { grid-column: 1; min-width: 0 }
+.free-composer > .send { grid-column: 2; margin-left: 4px }
+.chat .tool-button, .tool-format select { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font-size: 13px; line-height: 18px; font-weight: 600 }
+.chat .tool-button.on { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink) }
+.chat .tool-button[aria-expanded=true] { border-color: var(--text); color: var(--text) }
+.tool-format { flex: none; margin: 0 }
+.tool-format select { width: auto; padding-right: 28px; cursor: pointer }
+.tool-cost { margin-left: auto; color: var(--muted); white-space: nowrap }
+.tool-panel { position: absolute; z-index: 3; left: 0; bottom: calc(100% + 8px); width: min(100%, 380px); max-height: min(60vh, 420px); overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / .05), 0 16px 32px -20px rgb(0 0 0 / .35) }
+.tool-panel > * { margin: 0 }
+.tool-panel label:not(.check) { display: grid; gap: 6px; font-size: 13px; font-weight: 600 }
+.chat .tool-panel label.check { min-height: 44px; align-items: center; font-size: 14px }
+.tool-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px }
+.tool-actions button:not(.text-button) { padding: 0 14px; font-size: 13px }
 .chat .hello h1 { margin: 0 }
 @media (max-width: 600px) {
   .free-brief { padding: 16px 6px }
   .free-brief h1 { font-size: 24px }
   .free-examples { gap: 6px }
   .free-examples button { min-height: 44px; font-size: 12px }
+  /* A phone: the tools keep one row (the cost is in the paid dialog), the panel takes the composer's width. */
+  .free-composer > textarea { grid-column: 1; order: 1 }
+  .free-composer > .send { order: 2 }
+  .free-composer > .tools { grid-column: 1 / -1; order: 3; gap: 4px }
+  .free-composer > .tray { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none }
+  .free-composer .pic { flex: none }
+  .chat .free-composer .attach.first-photos { width: 44px; padding: 0 }
+  .free-composer .attach .lbl { display: none }
+  .chat .tool-button, .tool-format select { min-height: 44px; padding: 0 12px }
+  .tool-format { flex: 0 1 auto; min-width: 0 }
+  .tool-format select { width: 100%; padding-right: 24px; text-overflow: ellipsis }
+  .tool-cost { display: none }
+  .tool-panel { width: 100% }
 }
 
 @media (prefers-reduced-motion: no-preference) {

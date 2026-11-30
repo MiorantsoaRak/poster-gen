@@ -12,14 +12,16 @@ from affiche import assets
 from affiche.db import utc_now
 from affiche.visuals.gateway import POSTER_SIZES
 from . import exports, jobs, store
-from .models import FORMATS, Id, Model, Sha, canonical
+from .models import FORMATS, Format, Id, Model, Sha, canonical
 
 Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
+# The provider's request takes sixteen images: a correction adds its base, its quality reference, a new model and a logo.
+MAX_PHOTOS = 12
 
 
 class Turn(Model):
     words: Words
-    photos: list[Sha] | None = Field(default=None, max_length=3)
+    photos: list[Sha] | None = Field(default=None, max_length=MAX_PHOTOS)
     reference: Sha | None = None
     reference_mode: Literal["layout", "style"] | None = None
     logo: Sha | None = None
@@ -29,9 +31,13 @@ class Turn(Model):
 
 
 class Start(Turn):
-    photos: list[Sha] = Field(default_factory=list, max_length=3)
+    photos: list[Sha] = Field(default_factory=list, max_length=MAX_PHOTOS)
     reference: Sha | None = None
     default_style: bool = True
+    # Chosen before the first image and kept for good: a correction reads it from the document it starts from.
+    primary_format: Format = "feed"
+    # The page's reading of the request, without its form's labels; the first line when it gives none.
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)] | None = None
 
 
 class Identity(Model):
@@ -48,7 +54,7 @@ class FreeTitle(Model):
 
 class FreeDocument(Model):
     kind: Literal["free"] = "free"
-    primary_format: Literal["feed"] = "feed"
+    primary_format: Format = "feed"
     input_id: Id
     offer: FreeTitle
     reference: Sha | None
@@ -135,7 +141,7 @@ def prompt(words, count, reference, default_style, editing, anchor=False, *, ide
 
 
 def enqueue(conn, settings, shop, creation, document, photos, words, *, new_reference=False, removed_text=()):
-    if "feed" not in settings.formats_enabled:
+    if document.primary_format not in settings.formats_enabled:  # also a format turned off since the first image
         raise store.Refused("format_unavailable")
     editing = bool(document.render_id)
     if editing and not document.history:  # old documents still have the chosen base's last accepted request
@@ -151,7 +157,7 @@ def enqueue(conn, settings, shop, creation, document, photos, words, *, new_refe
     anchor = anchor if editing and not first_is_base else None
     payload = {"free_words": words, "photo_assets": photos, "style_reference_asset": document.reference if not editing or new_reference else None,
                "base_render_id": document.render_id, "base_asset": document.source, "anchor_asset": anchor,
-               "size": POSTER_SIZES["feed"], "quality": settings.openai_image_quality or "high",
+               "size": POSTER_SIZES[document.primary_format], "quality": settings.openai_image_quality or "high",
                "free_document": document.model_dump(), "free_logo": document.identity.logo,
                "prompt": prompt(words, len(photos), document.reference, document.default_style, editing, bool(anchor),
                                 identity=document.identity, reference_mode=document.reference_mode, new_reference=new_reference,
@@ -186,9 +192,9 @@ def start(engine, settings, shop, key, body):
     def apply(conn):
         if body.base_render_id or body.retry_job_id:
             raise store.Refused("not_found", 404)
-        id, title = str(uuid4()), body.words[:100]
-        document = context(conn, settings, shop, FreeDocument(input_id=id, offer=FreeTitle(title=title),
-                           reference=body.reference, default_style=body.default_style), body)
+        id, title = str(uuid4()), body.title or next(line.strip() for line in body.words.splitlines() if line.strip())[:100]
+        document = context(conn, settings, shop, FreeDocument(input_id=id, offer=FreeTitle(title=title), reference=body.reference,
+                           default_style=body.default_style, primary_format=body.primary_format), body)
         conn.execute(text("INSERT INTO product_inputs VALUES (:id,:shop,:id,:title,'Création libre',:photos,'[]',NULL,:now)"),
                      {"id": id, "shop": shop, "title": title, "photos": canonical(body.photos), "now": utc_now()})
         _, creation = store._new_creation(conn, shop, document)
@@ -203,7 +209,7 @@ def turn(engine, settings, shop, key, id, revision, body):
         creation = store.get_creation(conn, shop, id)
         store._revision(creation["revision"], revision)
         document = document_of(creation)
-        if "feed" not in settings.formats_enabled:
+        if document.primary_format not in settings.formats_enabled:
             raise store.Refused("format_unavailable")
         if body.retry_job_id:
             previous = conn.execute(text("SELECT input_json FROM poster_jobs WHERE id=:job AND creation_id=:id "
@@ -246,7 +252,7 @@ def finish(conn, settings, job, image, mime="image/png"):
     document.history.append(payload["free_words"])
     # shortcut: retain the original brief and twelve latest accepted requests; longer chains rely on the current image.
     document.history = document.history[:1] + document.history[-12:] if len(document.history) > 13 else document.history
-    width, height = FORMATS["feed"]
+    width, height = FORMATS[document.primary_format]
     with Image.open(io.BytesIO(image)) as source:
         output = io.BytesIO()
         source.convert("RGB").resize((width, height), Image.Resampling.LANCZOS).save(output, "PNG")
@@ -262,9 +268,9 @@ def finish(conn, settings, job, image, mime="image/png"):
     revision = creation["revision"] + 1
     store._insert_version(conn, creation["id"], revision, document)
     params = {"id": document.render_id, "creation": creation["id"], "revision": revision, "job": job["id"],
-              "hash": sha, "width": width, "height": height, "bytes": len(data), "now": utc_now()}
+              "format": document.primary_format, "hash": sha, "width": width, "height": height, "bytes": len(data), "now": utc_now()}
     conn.execute(text("UPDATE creations SET current_revision=:revision,updated_at=:now WHERE id=:creation"), params)
-    conn.execute(text("INSERT INTO poster_renders VALUES (:id,:creation,:revision,:job,'feed',:hash,'free-png-v1',"
+    conn.execute(text("INSERT INTO poster_renders VALUES (:id,:creation,:revision,:job,:format,:hash,'free-png-v1',"
                       "'none','{}',:hash,:width,:height,:bytes,'[]',:now)"), params)
     return document.render_id
 
@@ -291,4 +297,4 @@ def transcript(conn, shop, id):
             "turns": [{key: row[key] for key in ("job_id", "status", "error_code", "words", "render_id", "png_sha256")}
                       | {"context": json.loads(row["input_json"]).get("free_document"), "base_render_id": json.loads(row["input_json"]).get("base_render_id")}
                       | {"credit": jobs.CREDIT.get(row["status"], "given_back") if row["takes_credit"] else None} for row in rows],
-            "confirmation": exports.current_confirmation(conn, shop, id, "feed")}
+            "confirmation": exports.current_confirmation(conn, shop, id, document.primary_format)}

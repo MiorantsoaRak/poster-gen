@@ -21,7 +21,7 @@ import browser_smoke as smoke
 from affiche.api import BUNDLE, MESSAGES
 from affiche.posters import facebook
 from affiche.posters.facebook_connect import STUB_CODE
-from share_browser import READY, show_sharing, made_in_chat, sign_in
+from share_browser import READY, show_sharing, made_saved, sign_in
 from terms_browser import open_atelier, until
 
 OUT = smoke.ROOT / "outputs" / "publish-browser"
@@ -80,7 +80,7 @@ def confirmed(page, product, message, caption=None):
     the final panel closed. Returns its id and its title."""
     page.evaluate("() => { location.hash = 'accueil' }")
     expect(page.get_by_role("heading", name="Accueil", exact=True)).to_be_visible()
-    poster = made_in_chat(page, product, message)
+    poster = made_saved(page, product, message)
     page.get_by_role("button", name="Confirmer et télécharger le PNG", exact=True).click()
     expect(page.get_by_role("heading", name=READY)).to_be_visible()
     panel = page.locator(".final-preview")
@@ -208,16 +208,16 @@ def walk(browser, data, product):
     smoke.go(page, "Accueil")
 
     # Put the changed poster on the second real page. These drafts reuse its source and need no generation.
-    square_title = "Casque carré de démonstration"
+    story_title = "Casque story de démonstration"
     for i in range(20):
-        square = i == 19
+        story = i == 19
         created = page.request.post(f"{smoke.ORIGIN}/api/creations", data={
-            "input_id": source_input, "offer": {"title": square_title if square else f"Casque test {i}", "price_ar": 100000},
-            "primary_format": "square" if square else "feed", "brand_selection": {"logo": False, "shop_name": False, "contact": False}},
+            "input_id": source_input, "offer": {"title": story_title if story else f"Casque test {i}", "price_ar": 100000},
+            "primary_format": "story" if story else "feed", "brand_selection": {"logo": False, "shop_name": False, "contact": False}},
             headers={"Origin": smoke.ORIGIN, "X-Affiche-Bundle": str(BUNDLE), "Idempotency-Key": str(uuid4())})
         assert created.ok, created.text()
-        if square:
-            square_id = created.json()["id"]
+        if story:
+            story_id = created.json()["id"]
     calls = []
     excluded_route = "**/api/facebook/posts/excluded*"
 
@@ -238,10 +238,10 @@ def walk(browser, data, product):
     expect(summary).to_have_text("Affiches à préparer (21)")
     assert not calls, calls
     summary.click()
-    square_row = omitted.locator("li", has_text=square_title)
+    story_row = omitted.locator("li", has_text=story_title)
     changed_row = omitted.locator("li", has_text=title_d)
     expect(omitted.locator("li")).to_have_count(20)
-    expect(square_row.get_by_role("button", name=re.compile("Préparer au format Publication"))).to_be_visible()
+    expect(story_row.get_by_role("button", name=re.compile("Préparer au format Publication"))).to_be_visible()
     expect(changed_row).to_have_count(0)
     omitted.get_by_role("button", name="Voir plus").click()
     expect(omitted.get_by_role("button", name="Réessayer")).to_be_visible()
@@ -270,7 +270,7 @@ def walk(browser, data, product):
     page.evaluate("() => window.restoreBatchStorage()")
     field.fill("Deux casques disponibles en boutique")
     kept = draft_of(page)
-    for candidate, action, poster in ((changed_row, "Vérifier l’affiche", d), (square_row, "Préparer au format Publication", square_id)):
+    for candidate, action, poster in ((changed_row, "Vérifier l’affiche", d), (story_row, "Préparer au format Publication", story_id)):
         candidate.get_by_role("button", name=re.compile(action)).click()
         page.wait_for_url(smoke.ORIGIN + "/#" + poster)
         expect(heading).to_have_count(0)
@@ -1072,10 +1072,10 @@ def walk(browser, data, product):
     assert not re.search(r"facebook|stub:|post_id|100000000000001|Page d’essai", json.dumps(session, ensure_ascii=False), re.I), session
     assert not errors, errors
     context.close()
-    return square_id
+    return story_id
 
 
-def walk_touch(browser, square_id):
+def walk_touch(browser, story_id):
     """Sliding with a finger (T-FB-014) on a 360 px phone: touches sent through Chromium's own input (CDP
     Input.dispatchTouchEvent), so the page receives pointer events of type touch and the browser applies touch-action.
     A drag on the handle moves the poster; a swipe on the row outside it scrolls the page and moves nothing."""
@@ -1136,14 +1136,14 @@ def walk_touch(browser, square_id):
     rows.nth(0).scroll_into_view_if_needed()
     smoke.check_contrast(page, "the draft with its handles, 360")
     mine.screenshot(path=str(OUT / "list-360.png"))
-    # A square that has its own first generation keeps its format. Repair from the single composer creates a new
+    # A story that has its own first generation keeps its format. Repair from the single composer creates a new
     # feed poster, whose confirmed file is chosen explicitly. The phone's current two-image draft survives.
     sends = []
     page.on("request", lambda request: sends.append(request.url)
             if request.method == "POST" and request.url.endswith("/api/facebook/posts") else None)
-    page.evaluate("id => { location.hash = 'publier-' + id }", square_id)
+    page.evaluate("id => { location.hash = 'publier-' + id }", story_id)
     mine.get_by_role("button", name="Ouvrir l’affiche").click()
-    page.wait_for_url(smoke.ORIGIN + "/#" + square_id)
+    page.wait_for_url(smoke.ORIGIN + "/#" + story_id)
     remake = page.get_by_role("button", name="Refaire en Publication")
 
     def generate_visual():
@@ -1152,18 +1152,18 @@ def walk_touch(browser, square_id):
         expect(page.get_by_role("heading", name="Vérifier votre affiche")).to_be_visible(timeout=30000)
 
     expect(page.locator("#onglet-style")).to_have_attribute("aria-selected", "true")
-    source_url = smoke.ORIGIN + "/api/creations/" + square_id
+    source_url = smoke.ORIGIN + "/api/creations/" + story_id
     if not page.request.get(source_url + "/visuals").json()["items"]:
         generate_visual()
         page.locator(".final-preview").get_by_role("button", name="Corriger l’affiche").click()
         page.locator("#onglet-style").click()
     original = page.request.get(source_url).json()
-    assert original["document"]["primary_format"] == "square"
+    assert original["document"]["primary_format"] == "story"
     with page.expect_response(lambda response: response.url == source_url + "/copies" and response.request.method == "POST") as copied:
         remake.click()
     assert copied.value.ok, copied.value.text()
     copy_id = copied.value.json()["id"]
-    assert copy_id != square_id
+    assert copy_id != story_id
     page.wait_for_url(smoke.ORIGIN + "/#" + copy_id)
     generate_visual()
     preview = page.locator(".final-preview")
@@ -1199,9 +1199,9 @@ def run():
                         walk_off(browser)
                         # The page exists only with the feature on: a server of its own, on the stand-in.
                         smoke.stop(*server)
-                        server = smoke.serve(Path(data), facebook_provider="stub", formats_enabled="feed,square")
-                        square_id = walk(browser, data, product)
-                        walk_touch(browser, square_id)
+                        server = smoke.serve(Path(data), facebook_provider="stub", formats_enabled="feed,square,story")
+                        story_id = walk(browser, data, product)
+                        walk_touch(browser, story_id)
                     finally:
                         browser.close()
             finally:

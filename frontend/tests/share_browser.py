@@ -58,7 +58,7 @@ def walk(browser, errors, data, product):
 
     # A poster made in the chat at 450 000 Ar: its card's button reads « Télécharger ou partager »; with nothing confirmed it
     # asks for a render to check, then the check confirms it.
-    poster = made_in_chat(page, product, "Casque Bose QC noir, 450 000 Ar")
+    poster = made_saved(page, product, "Casque Bose QC noir, 450 000 Ar")
     address = f"{smoke.ORIGIN}/api/creations/{poster}"
     assert len(renders) == 1, renders  # nothing current yet: a file to check
     page.get_by_role("button", name="Confirmer et télécharger le PNG", exact=True).click()
@@ -539,19 +539,27 @@ def show_sharing(panel):
         summary.click()
 
 
-def made_in_chat(page, product, message):
-    """Generate a poster in Message and open the private review of its selected scene."""
-    page.get_by_role("link", name="Créer une affiche").click()
-    page.locator(".composer input[type=file]").set_input_files([product])
-    expect(page.locator(".tray .pic")).to_have_count(1)
-    expect(page.locator(".tray .pic[aria-busy]")).to_have_count(0)
-    page.get_by_label("Votre message").fill(message)
-    page.get_by_role("button", name="Envoyer").click()
-    page.get_by_role("log").get_by_role("button", name="Créer l’affiche").click()
-    page.wait_for_url(re.compile(r"#message-[a-f0-9-]{36}$"))
-    page.get_by_role("button", name="Vérifier", exact=True).click(timeout=30000)
+def made_saved(page, product, message):
+    """A saved product poster named and priced by `message` (« name, price Ar »), generated in its editor, with the
+    private review of its scene open. Message, which made these posters, creates none since Libre replaced it
+    (R-UNIFIED-01): the poster is made as the saved ones are kept, through the API, then generated in the browser."""
+    headers = {"Origin": smoke.ORIGIN, "X-Affiche-Bundle": str(BUNDLE)}
+    def post(path, **body):
+        response = page.request.post(smoke.ORIGIN + path, headers={**headers, "Idempotency-Key": str(uuid4())}, **body)
+        assert response.ok, response.text()
+        return response.json()
+    name, price = message.rsplit(",", 1)
+    asset = post("/api/assets", multipart={"role": "original", "file": {"name": Path(product).name, "mimeType": "image/png",
+                                                                       "buffer": Path(product).read_bytes()}})["asset"]
+    input = post("/api/product-inputs", data={"name": name, "variant": "Conforme à la photo", "photo_assets": [asset]})
+    poster = post("/api/creations", data={"input_id": input["id"], "offer": {"title": name, "price_ar": int(re.sub(r"\D", "", price))},
+                                          "brand_selection": {"logo": False, "shop_name": False, "contact": False}})["id"]
+    page.goto(f"{smoke.ORIGIN}/#message-{poster}")
+    page.wait_for_url(f"**/#{poster}")
+    page.get_by_role("tab", name="Style", exact=True).click()
+    page.get_by_role("button", name="Générer l’affiche", exact=True).click()
+    page.get_by_role("button", name="Lancer la génération", exact=True).click()
     expect(page.get_by_role("heading", name=FINAL)).to_be_visible(timeout=30000)
-    poster = page.url.split("#message-")[1]
     address = f"{smoke.ORIGIN}/api/creations/{poster}"
     assert page.request.get(address).json()["confirmation"] is None
     assert page.request.get(address + "/visuals").json()["items"][0]["status"] == "pending_review"
@@ -601,7 +609,7 @@ def captions(browser, errors, data, product):
     page = tab()
     open_atelier(page)
     sign_in(page, smoke.IDENTIFIER, smoke.PASSWORD)
-    poster = made_in_chat(page, product, "Casque Bose QC noir, 450 000 Ar")
+    poster = made_saved(page, product, "Casque Bose QC noir, 450 000 Ar")
     key, other = f"affiche.shop1.caption.{poster}", f"affiche.shop1.caption.{uuid4()}"
     stored = lambda at=page, name=key: at.evaluate(STORED, name)
 
@@ -831,7 +839,7 @@ def captions(browser, errors, data, product):
     expect(page.get_by_label("Légende de la publication")).to_be_hidden()
     assert page.evaluate("() => !document.body.innerText.includes('Galaxy A15')")
     page.close()  # it still holds the device's chat
-    theirs = made_in_chat(other_shop, product, "Casque Sony noir, 300 000 Ar")
+    theirs = made_saved(other_shop, product, "Casque Sony noir, 300 000 Ar")
     other_shop.get_by_role("button", name="Confirmer et télécharger le PNG", exact=True).click()
     expect(other_shop.get_by_role("heading", name=READY)).to_be_visible()
     show_sharing(other_shop.locator(".final-preview"))
@@ -988,7 +996,7 @@ def sharing(browser, errors, data, product):
     open_atelier(page)
     sign_in(page, smoke.IDENTIFIER, smoke.PASSWORD)
     # A file to check (an unconfirmed render): no « Partager », no sentence, nothing encoded.
-    poster = made_in_chat(page, product, "Casque Bose QC noir, 450 000 Ar")
+    poster = made_saved(page, product, "Casque Bose QC noir, 450 000 Ar")
     expect(panel.locator(".shot img")).to_have_js_property("complete", True)
     for absent in (share, preparing, status):
         expect(absent).to_have_count(0)
@@ -1007,7 +1015,7 @@ def sharing(browser, errors, data, product):
     # A second poster, confirmed, never captioned (as a poster confirmed before this feature).
     panel.get_by_role("button", name="Fermer").click()
     home()
-    second = made_in_chat(page, product, "Casque Sony noir, 300 000 Ar")
+    second = made_saved(page, product, "Casque Sony noir, 300 000 Ar")
     panel.get_by_role("button", name="Confirmer et télécharger le PNG", exact=True).click()
     show_sharing(panel)
     expect(share).to_be_enabled()
@@ -1340,7 +1348,7 @@ def sharing(browser, errors, data, product):
     elsewhere_page.set_default_timeout(15000)
     open_atelier(elsewhere_page)
     sign_in(elsewhere_page, "boutiquetrois", password_c)
-    their_poster = made_in_chat(elsewhere_page, product, "Casque JBL noir, 200 000 Ar")
+    their_poster = made_saved(elsewhere_page, product, "Casque JBL noir, 200 000 Ar")
     elsewhere_page.get_by_role("button", name="Confirmer et télécharger le PNG", exact=True).click()
     expect(elsewhere_page.get_by_role("heading", name=READY)).to_be_visible()
     device.close()
@@ -1408,7 +1416,7 @@ def publishing(browser, errors, data, product):
     other = "Pour publier sur votre Page, vérifiez cette affiche au format Publication."
     open_atelier(page)
     sign_in(page, smoke.IDENTIFIER, smoke.PASSWORD)
-    poster = made_in_chat(page, product, "Casque Bose QC noir, 450 000 Ar")
+    poster = made_saved(page, product, "Casque Bose QC noir, 450 000 Ar")
     page.set_viewport_size({"width": 360, "height": 640})
     preview_url = panel.locator(".shot img").evaluate("img => img.src")
     panel.get_by_role("button", name="Confirmer et préparer la publication", exact=True).click()

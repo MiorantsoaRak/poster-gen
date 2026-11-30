@@ -4,7 +4,7 @@ import { acceptConditions, announce, api, ApiError, ask, bind, changedElsewhere,
 import { DraftSaver } from './autosave'
 import { canShareFiles, captionFault, jpegOf, linesOf, presentedAsCurrent, readCaption, shareFile, weight, type Attempt } from './share'
 import { clearFacebookOrigin, isPublishOrigin, panelLine, postsAddress, takeFacebookOrigin } from './facebook'
-import { aloneLine, type Post } from './publish'
+import { aloneLine, onPage, type Post } from './publish'
 import { copy, fitCrop, FORMAT_NAMES, FORMATS, History, nearestFormat, parsePrice, reformat, setIdentity, type Creation, type FontId, type Format, type Layer, type PosterDocument, type Visual } from './document'
 import type { LayoutIssue } from './canvas'
 import ShopHome from './ShopHome.vue'
@@ -237,7 +237,7 @@ async function chooseLookReference(event: Event) {
 // The poster's format (ADR-080): chosen in « Style », free until the first version. A model image of another shape asks
 // whether the poster takes its format (R-POSTER-FORMAT-002); it never switches alone, and a « non » is kept for this
 // poster and this model during the visit (a reload asks once more). Only the formats the server enables are offered.
-const enabledFormats = computed(() => caps.value?.formats_enabled ?? ['feed'])
+const enabledFormats = computed<Format[]>(() => caps.value?.formats_enabled ?? ['feed'])
 const formatsShown = computed(() => (Object.keys(FORMATS) as Format[]).filter(item => enabledFormats.value.includes(item) || item === format.value))
 // A version fixes the format: its title, price and contact are drawn in an image of this size. A scene on its way too.
 const formatFixed = computed(() => visuals.value.length > 0)
@@ -952,9 +952,9 @@ async function openFromList(id: string, repair?: () => boolean, intent?: 'review
       }
     }
     if (repair && !error.value && shown.value && creation.value?.id === id && window.location.hash === '#' + id) {
-      if (format.value !== 'feed') {
+      if (!onPage(format.value)) {
         go('style')
-        notice.value = formatFixed.value ? 'Pour publier cette affiche, refaites-la au format Publication.' : 'Choisissez le format Publication.'
+        notice.value = formatFixed.value ? 'Pour publier cette affiche, refaites-la au format Publication ou Carré.' : 'Choisissez le format Publication ou Carré.'
       } else if (!job.value && currentVisual.value?.status === 'pending_review') {
         await inspectVisual(currentVisual.value)
       } else {
@@ -2157,7 +2157,7 @@ const activeRepair = computed(() => {
   const origin = repairOrigin.value
   return origin && shown.value && origin.shop === bound.value && origin.poster === creation.value?.id ? origin : null
 })
-const repairedFile = computed(() => facebookShown.value && finalPreview.value?.loaded && finalPreview.value.format === 'feed' ? finalPreview.value.download_url : null)
+const repairedFile = computed(() => facebookShown.value && finalPreview.value?.loaded && onPage(finalPreview.value.format) ? finalPreview.value.download_url : null)
 const fileVisual = computed(() => {
   const target: Format | undefined = finalPreview.value?.format
   const id = target && doc.value?.formats[target]?.scene.visual_id
@@ -2169,8 +2169,8 @@ const canAcceptFile = computed(() => {
     && visual.original_urls.length && visual.original_urls.every(url => preview.originals.has(url)))
 })
 const finalFormat = computed(() => FORMAT_NAMES[finalPreview.value?.format as Format]?.[0])
-const pageFile = computed(() => facebookShown.value && finalPreview.value?.format === 'feed')
-const repairCopy = computed(() => facebookOn.value && !earlier.value && finalPreview.value.format === 'feed' && activeRepair.value && activeRepair.value.destination !== 'publier' && activeRepair.value.destination !== 'publier-' + activeRepair.value.poster)
+const pageFile = computed(() => facebookShown.value && onPage(finalPreview.value?.format))
+const repairCopy = computed(() => facebookOn.value && !earlier.value && onPage(finalPreview.value.format) && activeRepair.value && activeRepair.value.destination !== 'publier' && activeRepair.value.destination !== 'publier-' + activeRepair.value.poster)
 // After the check, a phone can be scrolled down to the warnings. Bring the confirmed file's actions back into view.
 watch(() => [finalPreview.value?.id, finalPreview.value?.download_url] as const, ([id, url], [previousId, previousUrl]) => {
   if (id === previousId && url && !previousUrl && shown.value && !earlier.value && front.value === 'final-title') {
@@ -2904,7 +2904,7 @@ onBeforeUnmount(() => { lightDevice.removeEventListener?.('change', followDevice
     <div v-if="error" class="message error" role="alert">{{ error }} <button v-if="routeRetry" class="text-button" @click="leave(routeRetry)">Réessayer</button><button v-else-if="retry && retry.text === error" class="text-button" type="button" @click="retry.run()">Réessayer</button><button class="text-button" type="button" @click="error = ''; focusChatComposer()">Fermer</button></div>
     <div v-if="notice" class="message notice" role="status">{{ notice }}<button class="text-button" type="button" @click="notice = ''; focusChatComposer()">Fermer</button></div>
     <div v-if="caps?.image_mode === 'stub'" class="demo-notice">Mode de démonstration : les images sont simulées, sans dépense.</div>
-    <FreeCreation v-if="view === 'libre'" ref="freeView" :active="shown" :key="(bound ?? '') + ':' + (freeId ?? '')" :id="freeId" :guided="freeGuided" :seed="freeSeed" @seeded="freeSeed = null" :profile="profile" :models="savedLooks" :publish="publishOn" :height="availableHeight" :inert="modalOpen && !freeView?.modal"
+    <FreeCreation v-if="view === 'libre'" ref="freeView" :active="shown" :key="(bound ?? '') + ':' + (freeId ?? '')" :id="freeId" :guided="freeGuided" :seed="freeSeed" @seeded="freeSeed = null" :profile="profile" :formats="enabledFormats" :models="savedLooks" :publish="publishOn" :height="availableHeight" :inert="modalOpen && !freeView?.modal"
       @charge="askFreeImage" @created="id => leave('libre-' + id)" @changed="madePoster(); readBalance()" />
     <ShopHome v-if="shown && !doc && view === 'accueil'" ref="home" @guide="openGuide($event)" :inert="modalOpen" :funds="funds" :recent="recent" :busy="busy" :publish="publishOn" @poster="id => perform(() => openFromList(id))" @review="id => perform(() => openFromList(id, undefined, 'review'))" @terms="readConditions" />
     <ShopPublish v-if="shown && !doc && view === 'publier'" ref="publisher" @guide="openGuide($event, 3)" :poster="publishFor" :add-poster="addPoster" @consumed="addPoster = null" @several="publishSeveral" :terms="terms" :handed="handed" :inert="modalOpen && !publisher?.modal"
@@ -3068,8 +3068,8 @@ onBeforeUnmount(() => { lightDevice.removeEventListener?.('change', followDevice
             <div v-if="formatsShown.length > 1" class="choice format-choice"><span id="format-label">Format</span><div class="chips" role="radiogroup" aria-labelledby="format-label" :aria-describedby="formatFixed ? 'aide-format format-lock' : 'aide-format'"><label v-for="item in formatsShown" :key="item" class="chip"><input v-model="formatChoice" type="radio" name="format" :value="item" :disabled="formatHeld" />{{ FORMAT_NAMES[item][0] }} {{ FORMAT_NAMES[item][1] }}</label></div>
               <template v-if="formatFixed"><p id="format-lock" class="help">Le format ne change plus après la première version : le titre, le prix et le contact sont dessinés dans une image à cette taille.</p><div class="row"><button v-for="item in otherFormats" :key="item" type="button" class="secondary" :disabled="busy || !!job" @click="perform(() => remakeIn(item)).then(focusFormat)">Refaire en {{ FORMAT_NAMES[item][0] }}</button></div></template></div>
             <p id="aide-format" class="help format-hint">
-              <template v-if="format === 'feed' && publishOn"><strong>Gardez Publication</strong> pour télécharger le PNG ou publier directement sur votre Page Facebook.</template>
-              <template v-else><strong>{{ FORMAT_NAMES[format][0] }}</strong> permet de télécharger votre affiche en PNG.<template v-if="publishOn && formatsShown.includes('feed')"> Pour publier directement sur votre Page Facebook, utilisez le format Publication.</template></template>
+              <template v-if="onPage(format) && publishOn"><strong>{{ FORMAT_NAMES[format][0] }}</strong> : pour télécharger le PNG ou publier directement sur votre Page Facebook.</template>
+              <template v-else><strong>{{ FORMAT_NAMES[format][0] }}</strong> permet de télécharger votre affiche en PNG.<template v-if="publishOn && formatsShown.some(onPage)"> Pour publier directement sur votre Page Facebook, utilisez le format Publication ou Carré.</template></template>
             </p>
             <div class="look-grid"><button v-for="item in LOOKS" :key="item.id" type="button" class="look" :class="{ selected: look === item.id }" :aria-pressed="look === item.id" :disabled="busy || !!job" @click="chooseLook(item.id)"><img v-if="item.image" :src="item.image" width="96" height="96" alt="" /><span v-else class="add"><Icon n="pen" /></span><span>{{ item.label }}</span></button><button v-for="item in savedLooks" :key="item.id" type="button" class="look" :class="{ selected: look === item.id }" :aria-pressed="look === item.id" :disabled="busy || !!job" @click="chooseLook(item.id)"><img :src="preparedUrl(`/api/assets/${item.reference_asset}`)" width="96" height="96" alt="" /><span translate="no">{{ item.name }}</span></button></div>
             <div v-if="look === 'couleur'" class="product-palette"><p class="help">Couleurs proposées depuis votre photo. Vérifiez-les : un arrière-plan chargé peut influencer la suggestion.</p><div v-if="productPalette" class="swatches" role="img" aria-label="Palette de la prochaine version"><span v-for="colour in productPalette" :key="colour"><i :style="{ background: colour }" /></span></div><p v-if="paletteLoading" role="status">Analyse des couleurs…</p><p v-if="paletteFailure" class="why" role="alert">{{ paletteFailure }}</p><label class="palette-manual">Corriger la couleur principale<input type="color" :aria-invalid="!!paletteBlocked || undefined" :value="productPalette?.[2] ?? '#555555'" :disabled="busy || !!job" @input="setProductColour(($event.target as HTMLInputElement).value)" /></label><button type="button" class="text-button" :disabled="busy || !!job || paletteLoading" @click="loadProductPalette(true)">Reprendre les couleurs de la photo</button></div>
@@ -3203,7 +3203,7 @@ onBeforeUnmount(() => { lightDevice.removeEventListener?.('change', followDevice
               <img :src="url" width="80" height="80" :alt="`Photo originale ${i + 1} à comparer`" @load="finalPreview.originals.add(url)" @error="finalPreview.imageFailed = true" />
             </a></div>
           </div>
-          <p v-if="repairCopy" class="help">Copie au format Publication · {{ chatTitle }}</p>
+          <p v-if="repairCopy" class="help">Copie au format {{ finalFormat }} · {{ chatTitle }}</p>
           <div v-if="earlier || finalPreview.download_url" class="file-outputs">
             <button v-if="earlier" class="primary" :disabled="chatting ? busy || !currentVisual : exportBlocked" @click="currentVisual && perform(() => inspectVisual(currentVisual!))"><Icon n="eye" />Vérifier l’aperçu final</button>
             <button v-else-if="repairedFile && activeRepair?.destination === 'publier'" class="primary" :disabled="busy" @click="perform(() => returnToPost(true))">Ajouter à ma publication</button>
@@ -3214,7 +3214,7 @@ onBeforeUnmount(() => { lightDevice.removeEventListener?.('change', followDevice
             <button v-if="activeRepair && (!repairedFile || activeRepair.destination === 'publier' || repairCopy)" class="secondary" :disabled="busy" @click="perform(returnToPost)">Revenir à ma publication</button>
           </div>
           <p v-if="earlier && !chatting && exportBlocked && whyNoExport" class="why" role="status">{{ whyNoExport }}</p>
-          <p v-if="facebookOn && !earlier && finalPreview.format !== 'feed'" class="help">{{ aloneLine('other_format').text }}</p>
+          <p v-if="facebookOn && !earlier && !onPage(finalPreview.format)" class="help">{{ aloneLine('other_format').text }}</p>
           <section v-if="facebookOn && unansweredPosts.length" class="publications" aria-labelledby="titre-publications-incertaines">
             <h3 id="titre-publications-incertaines">Publications à vérifier</h3>
             <ul class="points"><li v-for="line in unansweredPosts" :key="line.post.id">
@@ -3241,8 +3241,8 @@ onBeforeUnmount(() => { lightDevice.removeEventListener?.('change', followDevice
             <p v-else-if="!canAcceptFile" class="help" role="status">Chargement des images à vérifier…</p>
             <p class="help review-consent">Retrouvez-la ensuite dans « Mes affiches ».</p>
             <div class="file-outputs">
-              <button v-if="facebookOn && finalPreview.format === 'feed'" class="primary" :disabled="busy || !canAcceptFile" @click="perform(() => acceptFile(activeRepair ? 'batch' : 'facebook'))">{{ activeRepair?.destination === 'publier' ? 'Confirmer et ajouter à ma publication' : repairCopy ? 'Confirmer et utiliser cette copie' : activeRepair ? 'Confirmer et revenir à ma publication' : 'Confirmer et préparer la publication' }}</button>
-              <button :class="facebookOn && finalPreview.format === 'feed' ? 'secondary' : 'primary'" :disabled="busy || !canAcceptFile" @click="perform(() => acceptFile('download'))"><Icon n="download" />Confirmer et télécharger le PNG</button>
+              <button v-if="facebookOn && onPage(finalPreview.format)" class="primary" :disabled="busy || !canAcceptFile" @click="perform(() => acceptFile(activeRepair ? 'batch' : 'facebook'))">{{ activeRepair?.destination === 'publier' ? 'Confirmer et ajouter à ma publication' : repairCopy ? 'Confirmer et utiliser cette copie' : activeRepair ? 'Confirmer et revenir à ma publication' : 'Confirmer et préparer la publication' }}</button>
+              <button :class="facebookOn && onPage(finalPreview.format) ? 'secondary' : 'primary'" :disabled="busy || !canAcceptFile" @click="perform(() => acceptFile('download'))"><Icon n="download" />Confirmer et télécharger le PNG</button>
             </div>
             <div class="review-options">
               <button class="text-button" :disabled="busy || !canAcceptFile" @click="perform(() => acceptFile('library'))">Confirmer pour plus tard</button>

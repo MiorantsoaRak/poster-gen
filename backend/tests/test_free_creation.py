@@ -1,6 +1,8 @@
 from hashlib import sha256
 from uuid import uuid4
 
+import pytest
+
 from affiche.posters import jobs
 from affiche.posters.free_creation import prompt
 from test_api import client, login, password_hash, settings
@@ -235,3 +237,82 @@ def test_retry_key_distinguishes_omitted_reference_from_explicit_removal(client)
     assert different.status_code == 409
     wait(client, edit.json()['status_url'])
     assert client.get('/api/balance').json()['available'] == 98
+
+
+def test_twelve_photos_fill_the_providers_request_and_the_title_is_the_announced_content(client):
+    """R-UNIFIED-09: twelve photos, and the largest request (base, photos, quality reference, model, logo) is sixteen images."""
+    import json
+    from test_api import photo
+    login(client)
+    def upload(role, colour):
+        response = client.post("/api/assets", files={"file": ("p.png", photo(colour=colour), "image/png")}, data={"role": role})
+        assert response.status_code == 201
+        return response.json()["asset"]
+    colours = ("red", "green", "blue", "gold", "purple", "orange", "pink", "brown", "navy", "teal", "olive", "maroon", "gray")
+    photos = [upload("original", colour) for colour in colours]
+    assert len(set(photos)) == 13
+    logo, reference, other = upload("logo", "black"), upload("style", "white"), upload("style", "silver")
+    before = client.get("/api/balance").json()["available"]
+    refused = send(client, "POST", "/api/free-creations", {"words": "Treize produits", "photos": photos})
+    assert refused.status_code == 422 and client.get("/api/balance").json()["available"] == before
+    words = "Direction visuelle : fond crème\n\nContenu à annoncer : Douze produits"
+    first = send(client, "POST", "/api/free-creations", {"words": words, "title": "Douze produits", "photos": photos[:12],
+                                                         "reference": reference, "logo": logo})
+    assert first.status_code == 202, first.text
+    id = first.json()["creation_id"]
+    wait(client, first.json()["status_url"])
+    route = f"/api/free-creations/{id}"
+    state = client.get(route).json()
+    assert state["document"]["offer"]["title"] == "Douze produits" and state["photos"] == photos[:12]
+    assert send(client, "POST", route + "/turns", {"words": "Une de trop", "photos": photos}, 2).status_code == 422
+    wait(client, send(client, "POST", route + "/turns", {"words": "Fond plus clair"}, 2).json()["status_url"])
+    wait(client, send(client, "POST", route + "/turns", {"words": "Nouveau modèle", "reference": other}, 3).json()["status_url"])
+    with client.app.state.engine.connect() as conn:
+        prompts = [json.loads(row[0])["prompt"] for row in conn.exec_driver_sql("SELECT input_json FROM poster_jobs ORDER BY rowid")]
+    assert "owner's order: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12." in prompts[0]
+    assert "Image 13 is the visual reference" in prompts[0] and "Image 14 is the supplied shop logo" in prompts[0]
+    # The third version: its base, the twelve photos, the first version as quality reference, the new model, the logo.
+    assert "Image 14 is an earlier version" in prompts[2]
+    assert "Image 15 is the visual reference" in prompts[2] and "Image 16 is the supplied shop logo" in prompts[2]
+    # Without the page's title, the first line that says something.
+    plain = send(client, "POST", "/api/free-creations", {"words": "\n  Ouverture samedi  \n\nDirection visuelle : sobre"})
+    wait(client, plain.json()["status_url"])
+    assert client.get(f"/api/free-creations/{plain.json()['creation_id']}").json()["document"]["offer"]["title"] == "Ouverture samedi"
+
+
+@pytest.fixture
+def two_formats(env):
+    env.setenv("FORMATS_ENABLED", "feed,square")
+
+
+def test_a_free_poster_keeps_the_format_chosen_before_its_first_image(two_formats, client):
+    """R-UNIFIED-11: the size asked, the pixels published, the render and its confirmation are the chosen format's."""
+    import json
+    login(client)
+    before = client.get("/api/balance").json()["available"]
+    off = send(client, "POST", "/api/free-creations", {"words": "Une story", "primary_format": "story"})
+    assert off.status_code == 422 and off.json()["error"]["code"] == "format_unavailable", off.text
+    assert send(client, "POST", "/api/free-creations", {"words": "Un paysage", "primary_format": "landscape"}).status_code == 422
+    assert client.get("/api/balance").json()["available"] == before
+    first = send(client, "POST", "/api/free-creations", {"words": "Une affiche carrée", "primary_format": "square"})
+    assert first.status_code == 202, first.text
+    id = first.json()["creation_id"]
+    route = f"/api/free-creations/{id}"
+    wait(client, first.json()["status_url"])
+    # A correction has no format of its own: it keeps the document's.
+    assert send(client, "POST", route + "/turns", {"words": "Fond vert", "primary_format": "feed"}, 2).status_code == 422
+    render = wait(client, send(client, "POST", route + "/turns", {"words": "Fond vert"}, 2).json()["status_url"])
+    artifact = client.get(f"/api/renders/{render}").json()
+    assert (artifact["format"], artifact["width"], artifact["height"]) == ("square", 1080, 1080)
+    with client.app.state.engine.connect() as conn:
+        sizes = {json.loads(row[0])["size"] for row in conn.exec_driver_sql("SELECT input_json FROM poster_jobs")}
+    assert sizes == {"1088x1088"}
+    confirmed = send(client, "POST", f"/api/creations/{id}/confirmations", {
+        "render_id": render, "png_sha256": artifact["png_sha256"],
+        "checks": dict.fromkeys(("framing", "content", "identity", "readability"), True)}, 3)
+    assert confirmed.status_code == 201, confirmed.text
+    state = client.get(route).json()
+    assert state["document"]["primary_format"] == "square" and state["confirmation"]["format"] == "square"
+    # Publication stays what a request without a format makes.
+    plain = send(client, "POST", "/api/free-creations", {"words": "Sans format"})
+    assert client.get(f"/api/renders/{wait(client, plain.json()['status_url'])}").json()["format"] == "feed"

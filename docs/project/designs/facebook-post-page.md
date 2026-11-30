@@ -268,3 +268,7 @@ To weigh after it (devil's advocate 5): a post created `published=false` with no
 5. With the owner: the first real post's proofs. (T-FB-005's gates of stage 1 are unchanged.)
 
 *(Re-cut in TODO.md on 2026-11-21, so that the application works between tasks: T-FB-009 and T-FB-010 build the module, its routes and the page beside the single poster's path; T-FB-013 then makes the switch: the final panel's button, the removal of `facebook_publish.py`, its routes and `publish_photo`, migration 0020, `after-restore` on posts.)*
+
+## Amendment · 2026-11-30 · « Carré » posters (requirements' amendment of the same day)
+
+`PAGE_FORMATS = ("feed", "square")` in `facebook_posts.py` replaces `format='feed'` in `CONFIRMED` and `REASON`: a candidate is the latest confirmation in one of them at the poster's current revision; `other_format` now means « Story » alone. No schema change, no change to the Graph calls: a photo is uploaded as its confirmed PNG, whatever its proportions. The page: `publish.ts` exports the same pair (`PAGE_FORMATS`, `onPage`), read by `ShopPublish.vue`, `FreeCreation.vue` and the saved-poster editor's final panel in place of their `=== 'feed'`; tiles and strips show a square file whole. A left-out row offers « Vérifier l’affiche » for a poster of a Page format, « Préparer au format Publication » for a saved Story poster (the copy is still made in Publication), « Ouvrir l’affiche » for a free one (its format cannot change). Out of scope still: « Story »; rules on mixing the two proportions in one post.

@@ -56,9 +56,12 @@ def walk(browser, width, data):
     ctx, page, errors = open_free(browser, width)
     label = "Sans photo : écris Fety sambatra" if width < 600 else "Trois photos en diagonale, comme le modèle"
     if width > 600:
-        # One picker, as in Message: three photos, then the fourth image is the style model.
+        # One picker: every image is a photo (R-UNIFIED-09); the style model is named by a touch on its label.
         page.get_by_label("Photos à joindre").set_input_files([file("a.png", "blue"), file("b.png", "red"), file("c.png", "gray"), file("ref.png", "gold")])
         expect(page.locator(".tray .pic")).to_have_count(4)
+        expect(page.locator(".tray .pic[aria-busy]")).to_have_count(0)
+        expect(page.locator(".tray .pic-role.inspiration")).to_have_count(0)
+        page.locator(".tray .pic-role").last.click()
         expect(page.locator(".tray .pic[aria-busy]")).to_have_count(0)
         expect(page.locator(".tray .pic-role.inspiration")).to_have_text("Modèle de style")
     page.get_by_label("Votre message").fill(label)
@@ -179,7 +182,7 @@ def run(widths=(1366, 390)):
             with sync_playwright() as pw:
                 browser = pw.chromium.launch()
                 with tempfile.TemporaryDirectory() as data:
-                    server = smoke.serve(data, facebook_provider="stub")
+                    server = smoke.serve(data, facebook_provider="stub", formats_enabled="feed,square,story")
                     try:
                         for width in widths:
                             print(f'Browser walk: {width}px', flush=True)

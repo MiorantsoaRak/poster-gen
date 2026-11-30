@@ -9,6 +9,7 @@ import {
   keptForSending, limitLine, LOST, move, moveTo, placeLine, postLine, posterCount, putFirst, reorder, SLACK, publishAction, readStored, refusalOf, remove,
   requestOf, seenOf, takenOut, toggle, whyNot, without, type Candidate, type Candidates, type Draft, type ExcludedPoster, type Item, type LeftOut,
   type Page, type Post, type PostBody,
+  onPage,
 } from './publish'
 
 // « Publier sur Facebook » (D-FB-POST-005): `#publier`, the draft of a post of one or several posters, or with `poster`
@@ -777,7 +778,7 @@ onBeforeUnmount(() => { closed = true; owner.value = false; release?.(); clearTi
     <section v-if="connected && !poster && !unread" class="group" aria-labelledby="titre-confirmees">
       <h2 id="titre-confirmees">Affiches confirmées</h2>
       <p v-if="gridLine" class="why">{{ gridLine }}</p>
-      <p v-if="!grid.length" class="help">Aucune affiche confirmée au format Publication pour le moment.</p>
+      <p v-if="!grid.length" class="help">Aucune affiche confirmée au format Publication ou Carré pour le moment.</p>
       <ul v-else class="tiles">
         <li v-for="item in grid" :key="item.id"><button type="button" class="tile" :aria-pressed="draft.items.includes(item.id)"
           :disabled="!draft.items.includes(item.id) && (full || item.pending)" @click="keep(toggle(draft, item.id, limit))">
@@ -794,7 +795,7 @@ onBeforeUnmount(() => { closed = true; owner.value = false; release?.(); clearTi
         <ul><li v-for="item in excluded" :key="item.id">
           <div :id="'a-preparer-' + item.id"><strong translate="no">{{ item.title || item.name }}</strong><small>{{ exclusionReason[item.reason] }}</small></div>
           <button type="button" class="text-button" :aria-describedby="'a-preparer-' + item.id" :disabled="reading || stale || !!readError" @click="repairPoster(item.id)">
-            {{ item.primary_format === 'feed' ? 'Vérifier l’affiche' : 'Préparer au format Publication' }}
+            {{ onPage(item.primary_format) ? 'Vérifier l’affiche' : item.kind === 'free' ? 'Ouvrir l’affiche' : 'Préparer au format Publication' }}
           </button>
         </li></ul>
         <p v-if="repairError" class="why" role="alert">{{ repairError }}</p>
